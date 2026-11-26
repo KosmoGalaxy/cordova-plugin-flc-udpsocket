@@ -1,6 +1,13 @@
 import Foundation
 
-@_silgen_name("flc_udpsocket_receive") func c_flc_udpsocket_receive(_ fd:Int32,buff:UnsafePointer<UInt8>,len:Int32,ip:UnsafePointer<Int8>,port:UnsafePointer<Int32>) -> Int32
+@_silgen_name("flc_udpsocket_receive")
+func c_flc_udpsocket_receive(
+  _ fd: Int32,
+  buff: UnsafeMutablePointer<UInt8>,
+  len: Int32,
+  ip: UnsafeMutablePointer<Int8>,
+  port: UnsafeMutablePointer<Int32>
+) -> Int32
 
 open class UDPClient: UDPSocket {
 
@@ -10,7 +17,7 @@ open class UDPClient: UDPSocket {
     super.init()
 
     let fd = flc_udpsocket_create()
-    if fd > 0 {
+    if fd >= 0 {
       self.fd = fd
     }
   }
@@ -108,24 +115,23 @@ open class UDPClient: UDPSocket {
   }
 
   open func recv(_ expectlen: Int) -> ([UInt8]?, String, Int) {
-    if let fd = self.fd {
-      let buff: [UInt8] = [UInt8](repeating: 0x0,count: expectlen)
-      var remoteipbuff: [Int8] = [Int8](repeating: 0x0,count: 16)
-      var remoteport: Int32 = 0
-      let readLen: Int32 = c_flc_udpsocket_receive(fd, buff: buff, len: Int32(expectlen), ip: &remoteipbuff, port: &remoteport)
-      let port: Int = Int(remoteport)
-      var address = ""
-      if readLen <= 0 {
-        return (nil, address, port)
-      }
-      if let ip = String(cString: remoteipbuff, encoding: String.Encoding.utf8) {
-        address = ip
-      }
-      let rs = buff[0...Int(readLen-1)]
-      let data: [UInt8] = Array(rs)
-      return (data, address, port)
+    guard let fd = self.fd else {
+      return (nil, "no ip", 0)
     }
-    return (nil, "no ip", 0)
+    var buff: [UInt8] = [UInt8](repeating: 0, count: expectlen)
+    var remoteipbuff: [Int8] = [Int8](repeating: 0, count: 16)
+    var remoteport: Int32 = 0
+    let readLen: Int32 = c_flc_udpsocket_receive(fd, buff: &buff, len: Int32(expectlen), ip: &remoteipbuff, port: &remoteport)
+    let port: Int = Int(remoteport)
+    var address = ""
+    if readLen <= 0 {
+      return (nil, address, port)
+    }
+    if let ip = String(validatingUTF8: remoteipbuff) {
+      address = ip
+    }
+    let data = Array(buff.prefix(Int(readLen)))
+    return (data, address, port)
   }
 
   open func close() {

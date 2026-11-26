@@ -50,12 +50,16 @@ int flc_udpsocket_bind(int socketfd, int port) {
 int flc_udpsocket_receive(int socketfd, char *outdata, int expted_len, char *remoteip, int *remoteport) {
   struct sockaddr_in cli_addr;
   socklen_t clilen = sizeof(cli_addr);
-  memset(&cli_addr, 0x0, sizeof(struct sockaddr_in));
-  int len = (int)recvfrom(socketfd, outdata, expted_len, 0, (struct sockaddr *)&cli_addr, &clilen);
-  char *clientip = inet_ntoa(cli_addr.sin_addr);
-  memcpy(remoteip, clientip, strlen(clientip));
+  memset(&cli_addr, 0, sizeof(cli_addr));
+  ssize_t len = recvfrom(socketfd, outdata, expted_len, 0, (struct sockaddr *)&cli_addr, &clilen);
+  if (remoteip != NULL) {
+    remoteip[0] = '\0';
+  }
+  if (len >= 0) {
+    inet_ntop(AF_INET, &cli_addr.sin_addr, remoteip, INET_ADDRSTRLEN);
+  }
   *remoteport = ntohs(cli_addr.sin_port);
-  return len;
+  return (int)len;
 }
 
 int flc_udpsocket_close(int socketfd) {

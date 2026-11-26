@@ -123,31 +123,35 @@ class FlcUdpSocket {
     }
   }
 
-  func receiveBytes(port: Int32, callback: (_ ip: String, _ port: Int,  _ packet: [UInt8]) -> ()) throws {
-   if closed {
-     throw FlcUdpSocketError.socketClosed
-   }
+  func receiveBytes(port: Int32, callback: (_ ip: String, _ port: Int, _ packet: [UInt8]) -> ()) throws {
+    guard !closed, let client = self.client else {
+      throw FlcUdpSocketError.socketClosed
+    }
 
-   if client!.isBound {
-     throw FlcUdpSocketError.alreadyBound
-   }
+    if client.isBound {
+      throw FlcUdpSocketError.alreadyBound
+    }
 
-   _ = client!.bind(port: port)
+    guard case .success = client.bind(port: port) else {
+      throw FlcUdpSocketError.bindFailed
+    }
 
-   while !closed {
-     let (data, address, port) = client!.recv(UDP_BUFFER_SIZE)
-     if data != nil {
-  	 if receiveFromOwnIp {
-  	   callback(address, port, data!)
-  	 } else {
-  	   if address != serverIp! {
-  		 callback(address, port, data!)
-  	   }
-  	 }
-     }
-   }
+    while !closed {
+      let (data, address, senderPort) = client.recv(UDP_BUFFER_SIZE)
+      guard let data = data else {
+        if closed || client.fd == nil {
+          break
+        }
+        Thread.sleep(forTimeInterval: 0.05)
+        continue
+      }
+
+      if receiveFromOwnIp || address != serverIp {
+        callback(address, senderPort, data)
+      }
+    }
   }
-  
+
   func close() throws {
     if closed {
       throw FlcUdpSocketError.socketClosed
